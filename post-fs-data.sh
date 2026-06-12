@@ -1,52 +1,36 @@
 #!/system/bin/sh
-# 在文件系统准备就绪后尽早设置I/O调度器
+# =============================================================================
+# I/O Scheduler Manager - Post-FS-Data Script
+# 在文件系统准备就绪后尽早设置 I/O 调度器
+# =============================================================================
 
-MODDIR=${0%/*}
+SCRIPT_DIR=${0%/*}
+MODDIR="${MODDIR:-$SCRIPT_DIR}"
 
-# 加载配置
+# 加载公共库
+if [ -f "$MODDIR/lib/common.sh" ]; then
+    . "$MODDIR/lib/common.sh"
+else
+    log -p e -t io-scheduler "无法加载公共库：$MODDIR/lib/common.sh"
+    exit 1
+fi
+
+# 配置文件路径
 CONFIG_FILE="$MODDIR/config/io-scheduler.conf"
 
-# 默认调度器
-DEFAULT_SCHEDULER="kyber"
-
-# 获取配置的调度器
-get_configured_scheduler() {
-    if [ -f "$CONFIG_FILE" ]; then
-        local scheduler=$(grep "^scheduler=" "$CONFIG_FILE" | cut -d '=' -f 2)
-        if [ -n "$scheduler" ]; then
-            echo "$scheduler"
-            return
-        fi
-    fi
-    echo "$DEFAULT_SCHEDULER"
+# 主程序
+main() {
+    log -p i -t io-scheduler "[post-fs-data] 启动 I/O 调度器设置"
+    
+    # 获取配置的调度器
+    local scheduler
+    scheduler=$(get_configured_scheduler "$CONFIG_FILE" "kyber")
+    
+    # 应用调度器设置
+    set_scheduler "$scheduler" > /dev/null
+    
+    log -p i -t io-scheduler "[post-fs-data] I/O 调度器设置完成：$scheduler"
 }
 
-# 设置调度器函数
-set_scheduler() {
-    local scheduler=$1
-    local success_count=0
-    local total_count=0
-    
-    # 遍历所有块设备
-    for queue in /sys/block/*/queue; do
-        if [ -d "$queue" ]; then
-            local scheduler_file="$queue/scheduler"
-            if [ -f "$scheduler_file" ]; then
-                total_count=$((total_count + 1))
-                # 检查调度器是否支持
-                if echo "$(cat "$scheduler_file")" | grep -q "$scheduler"; then
-                    echo "$scheduler" > "$scheduler_file" 2>/dev/null
-                    if [ "$?" -eq 0 ]; then
-                        success_count=$((success_count + 1))
-                    fi
-                fi
-            fi
-        fi
-    done
-    
-    log -p i -t io-scheduler "早期阶段设置调度器 $scheduler: $success_count/$total_count 设备成功"
-}
-
-# 获取配置的调度器并应用
-SCHEDULER=$(get_configured_scheduler)
-set_scheduler "$SCHEDULER"
+# 执行主程序
+main
