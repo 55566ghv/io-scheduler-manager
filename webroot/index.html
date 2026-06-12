@@ -3,104 +3,149 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>I/O调度器管理</title>
+    <title>I/O 调度器管理</title>
     <style>
+        * {
+            box-sizing: border-box;
+        }
         body {
-            font-family: Arial, sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
             max-width: 800px;
             margin: 0 auto;
             padding: 20px;
             background-color: #f5f5f5;
+            line-height: 1.6;
         }
         .container {
             background-color: white;
             border-radius: 8px;
-            padding: 20px;
+            padding: 24px;
             box-shadow: 0 2px 10px rgba(0,0,0,0.1);
         }
         h1 {
             color: #333;
             text-align: center;
+            margin-top: 0;
         }
         .status-card {
             background-color: #e9f7ef;
             border-left: 4px solid #2ecc71;
-            padding: 15px;
+            padding: 16px;
             margin: 20px 0;
             border-radius: 4px;
         }
+        .status-card h3 {
+            margin-top: 0;
+            color: #27ae60;
+        }
         .form-group {
-            margin-bottom: 15px;
+            margin-bottom: 20px;
         }
         label {
             display: block;
-            margin-bottom: 5px;
-            font-weight: bold;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #444;
         }
-        select, button {
+        select {
             width: 100%;
-            padding: 10px;
-            border-radius: 4px;
+            padding: 12px;
+            border-radius: 6px;
             border: 1px solid #ddd;
             font-size: 16px;
+            background-color: white;
+        }
+        select:focus {
+            outline: none;
+            border-color: #3498db;
+            box-shadow: 0 0 0 2px rgba(52, 152, 219, 0.2);
         }
         button {
+            width: 100%;
+            padding: 12px;
+            border-radius: 6px;
+            border: none;
             background-color: #3498db;
             color: white;
+            font-size: 16px;
+            font-weight: 600;
             cursor: pointer;
-            border: none;
+            transition: background-color 0.2s;
         }
         button:hover {
             background-color: #2980b9;
         }
+        button:disabled {
+            background-color: #bdc3c7;
+            cursor: not-allowed;
+        }
         .scheduler-info {
             background-color: #f8f9fa;
             border: 1px solid #e9ecef;
-            border-radius: 4px;
-            padding: 15px;
-            margin: 15px 0;
+            border-radius: 6px;
+            padding: 16px;
+            margin: 20px 0;
         }
         .scheduler-info h3 {
             margin-top: 0;
             color: #495057;
+            font-size: 16px;
         }
         .scheduler-info ul {
             padding-left: 20px;
+            margin: 0;
         }
         .scheduler-info li {
-            margin-bottom: 5px;
+            margin-bottom: 8px;
+            color: #666;
         }
         .current-scheduler {
             font-weight: bold;
             color: #2c3e50;
+            font-size: 18px;
+        }
+        .message {
+            padding: 12px;
+            border-radius: 6px;
+            margin-top: 16px;
         }
         .success {
-            color: #27ae60;
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
         }
         .error {
-            color: #e74c3c;
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
         }
         .warning {
-            color: #f39c12;
+            background-color: #fff3cd;
+            color: #856404;
+            border: 1px solid #ffeaa7;
+        }
+        .loading {
+            color: #666;
+            font-style: italic;
         }
     </style>
 </head>
 <body>
     <div class="container">
-        <h1>I/O调度器管理</h1>
+        <h1>I/O 调度器管理</h1>
         
         <div class="status-card">
             <h3>当前状态</h3>
-            <p>模块版本: <span id="module-version">v1.0</span></p>
-            <p>当前调度器: <span id="current-scheduler" class="current-scheduler">加载中...</span></p>
-            <p>设备数量: <span id="device-count">0</span></p>
+            <p>模块版本：<span id="module-version" class="loading">加载中...</span></p>
+            <p>当前调度器：<span id="current-scheduler" class="current-scheduler loading">加载中...</span></p>
+            <p>设备数量：<span id="device-count" class="loading">0</span></p>
         </div>
         
         <div class="scheduler-info">
             <h3>调度器说明</h3>
             <ul>
-                <li><strong>none</strong> - 无调度器，直接处理请求</li>
-                <li><strong>mq-deadline</strong> - 延续传统deadline调度器的设计，适用于大多数场景</li>
+                <li><strong>none</strong> - 无调度器，直接处理 I/O 请求</li>
+                <li><strong>mq-deadline</strong> - 延续传统 deadline 设计，适用于大多数场景</li>
                 <li><strong>kyber</strong> - 低延迟调度器，适用于快速存储设备（默认）</li>
                 <li><strong>bfq</strong> - 公平队列调度器，适用于桌面交互场景</li>
             </ul>
@@ -117,52 +162,52 @@
                 </select>
             </div>
             
-            <button type="submit">应用调度器</button>
+            <button type="submit" id="apply-btn">应用调度器</button>
         </form>
         
-        <div id="message-area" style="margin-top: 20px;"></div>
+        <div id="message-area"></div>
     </div>
     
     <script>
-        // API端点
         const API_BASE = './api';
         
-        // 页面加载时获取当前状态
         document.addEventListener('DOMContentLoaded', function() {
-            loadCurrentScheduler();
+            loadStatus();
             updateSchedulerOptions();
             
-            // 表单提交事件
             document.getElementById('scheduler-form').addEventListener('submit', function(e) {
                 e.preventDefault();
                 applyScheduler();
             });
         });
         
-        // 加载当前调度器状态
-        function loadCurrentScheduler() {
+        function loadStatus() {
             fetch(`${API_BASE}/status`)
-                .then(response => response.json())
+                .then(response => {
+                    if (!response.ok) throw new Error('网络响应失败');
+                    return response.json();
+                })
                 .then(data => {
+                    document.getElementById('module-version').textContent = data.module_version;
                     document.getElementById('current-scheduler').textContent = data.current_scheduler;
                     document.getElementById('device-count').textContent = data.device_count;
-                    document.getElementById('module-version').textContent = data.module_version;
                 })
                 .catch(error => {
-                    showMessage('获取当前状态失败: ' + error.message, 'error');
+                    showMessage('获取状态失败：' + error.message, 'error');
+                    document.getElementById('current-scheduler').textContent = '获取失败';
                 });
         }
         
-        // 更新调度器选项
         function updateSchedulerOptions() {
             fetch(`${API_BASE}/schedulers`)
-                .then(response => response.json())
+                .then(response => {
+                    if (!response.ok) throw new Error('网络响应失败');
+                    return response.json();
+                })
                 .then(data => {
                     const select = document.getElementById('scheduler-select');
-                    // 清空现有选项
                     select.innerHTML = '';
                     
-                    // 添加新选项
                     data.schedulers.forEach(scheduler => {
                         const option = document.createElement('option');
                         option.value = scheduler;
@@ -174,15 +219,18 @@
                     });
                 })
                 .catch(error => {
-                    showMessage('获取调度器列表失败: ' + error.message, 'error');
+                    showMessage('获取调度器列表失败：' + error.message, 'error');
                 });
         }
         
-        // 应用新调度器
         function applyScheduler() {
+            const btn = document.getElementById('apply-btn');
             const scheduler = document.getElementById('scheduler-select').value;
             const formData = new FormData();
             formData.append('scheduler', scheduler);
+            
+            btn.disabled = true;
+            btn.textContent = '应用中...';
             
             fetch(`${API_BASE}/apply`, {
                 method: 'POST',
@@ -191,27 +239,28 @@
             .then(response => response.json())
             .then(data => {
                 if (data.success) {
-                    showMessage(`成功应用调度器: ${scheduler}`, 'success');
-                    // 更新显示
+                    showMessage(`成功应用调度器：${scheduler} (${data.message})`, 'success');
                     document.getElementById('current-scheduler').textContent = scheduler;
                 } else {
-                    showMessage(`应用调度器失败: ${data.message}`, 'error');
+                    showMessage(`应用失败：${data.message}`, 'error');
                 }
             })
             .catch(error => {
-                showMessage('应用调度器时发生错误: ' + error.message, 'error');
+                showMessage('应用失败：' + error.message, 'error');
+            })
+            .finally(() => {
+                btn.disabled = false;
+                btn.textContent = '应用调度器';
             });
         }
         
-        // 显示消息
         function showMessage(message, type) {
             const messageArea = document.getElementById('message-area');
-            messageArea.innerHTML = `<div class="${type}">${message}</div>`;
+            messageArea.innerHTML = `<div class="message ${type}">${message}</div>`;
             
-            // 3秒后自动清除消息
             setTimeout(() => {
                 messageArea.innerHTML = '';
-            }, 3000);
+            }, 5000);
         }
     </script>
 </body>

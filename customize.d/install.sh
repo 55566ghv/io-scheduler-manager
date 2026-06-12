@@ -1,8 +1,10 @@
 #!/system/bin/sh
-
+# =============================================================================
+# I/O Scheduler Manager - Install Script
 # 模块安装脚本
+# =============================================================================
 
-# 设置权限
+# 设置权限（递归）
 set_perm_recursive $MODDIR 0 0 0755 0644
 
 # 创建默认配置文件
@@ -11,24 +13,27 @@ CONFIG_FILE="$CONFIG_DIR/io-scheduler.conf"
 
 if [ ! -f "$CONFIG_FILE" ]; then
     mkdir -p "$CONFIG_DIR"
-    echo "scheduler=kyber" > "$CONFIG_FILE"
-    echo "enabled=true" >> "$CONFIG_FILE"
+    cat > "$CONFIG_FILE" << CONF
+# I/O Scheduler Manager Configuration
+scheduler=kyber
+enabled=true
+CONF
+    log -p i -t io-scheduler "[install] 创建默认配置文件"
 fi
 
+# 设置配置文件权限
 set_perm "$CONFIG_FILE" 0 0 0644
 
 # 确保所有脚本具有执行权限
 set_perm_recursive "$MODDIR/service.d" 0 0 0755 0755
 set_perm_recursive "$MODDIR/customize.d" 0 0 0755 0755
+set_perm_recursive "$MODDIR/lib" 0 0 0755 0644
 
-# 如果post-fs-data.sh存在，设置执行权限
-if [ -f "$MODDIR/post-fs-data.sh" ]; then
-    set_perm "$MODDIR/post-fs-data.sh" 0 0 0755
-fi
+# 设置主脚本执行权限
+for script in service.sh post-fs-data.sh uninstall.sh; do
+    if [ -f "$MODDIR/$script" ]; then
+        set_perm "$MODDIR/$script" 0 0 0755
+    fi
+done
 
-# 如果service.sh存在，设置执行权限
-if [ -f "$MODDIR/service.sh" ]; then
-    set_perm "$MODDIR/service.sh" 0 0 0755
-fi
-
-log -p i -t io-scheduler "模块安装完成"
+log -p i -t io-scheduler "[install] 模块安装完成"
